@@ -43,9 +43,13 @@ public class StatsManager {
         }
     }
 
-    // Called on every stat change plus a periodic autosave, so a crash loses at most a
-    // few seconds of data. Deliberately runs on the main thread (see startAutosave) to
-    // avoid concurrent access to the `stats` map from an async task.
+    // Serializes and rewrites the WHOLE stats file, synchronously on the main thread, so it
+    // is deliberately NOT called per stat change: a 24-player match end would otherwise do
+    // ~25 sequential full-file writes inside a single tick. Durability comes from the
+    // periodic autosave (startAutosave), one explicit flush at the end of each match
+    // (GameManager.enterEnding), and onDisable. Worst case a crash loses one autosave window.
+    // Deliberately runs on the main thread (see startAutosave) to avoid concurrent access to
+    // the `stats` map from an async task.
     public void save() {
         YamlConfiguration yaml = new YamlConfiguration();
         for (PlayerStats s : stats.values()) {
@@ -70,19 +74,18 @@ public class StatsManager {
         getStats(uuid).setName(name);
     }
 
+    // The record* methods mutate in-memory state only; see save() for when the file is written.
+
     public void recordKill(UUID uuid) {
         getStats(uuid).addKill();
-        save();
     }
 
     public void recordWin(UUID uuid) {
         getStats(uuid).addWin();
-        save();
     }
 
     public void recordGamePlayed(UUID uuid) {
         getStats(uuid).addGamePlayed();
-        save();
     }
 
     public List<PlayerStats> getTopByKills(int limit) {

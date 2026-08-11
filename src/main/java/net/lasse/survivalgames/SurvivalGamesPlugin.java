@@ -32,7 +32,11 @@ public class SurvivalGamesPlugin extends JavaPlugin {
 
         statsManager = new StatsManager(this, new File(getDataFolder(), "playerstats.yml"));
         statsManager.load();
-        statsManager.startAutosave(20L * 60L * getConfig().getInt("autosave-minutes", 5));
+        // Floored at 1 tick: a config typo of `autosave-minutes: 0` (or a negative value)
+        // would otherwise ask the scheduler for a zero/sub-tick period, i.e. a full-file
+        // stats rewrite on every server tick.
+        long autosaveTicks = Math.max(1L, 20L * 60L * getConfig().getInt("autosave-minutes", 5));
+        statsManager.startAutosave(autosaveTicks);
 
         kitManager = new KitManager(getLogger());
         kitManager.load(getConfig());
