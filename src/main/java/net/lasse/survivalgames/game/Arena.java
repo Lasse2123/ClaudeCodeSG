@@ -89,7 +89,13 @@ public class Arena {
 
     private static Location readLocation(ConfigurationSection section, World world) {
         if (section == null) return null;
-        return new Location(world, section.getDouble("x"), section.getDouble("y"), section.getDouble("z"));
+        Object x = section.get("x");
+        Object y = section.get("y");
+        Object z = section.get("z");
+        if (!(x instanceof Number) || !(y instanceof Number) || !(z instanceof Number)) {
+            return null;
+        }
+        return new Location(world, ((Number) x).doubleValue(), ((Number) y).doubleValue(), ((Number) z).doubleValue());
     }
 
     private static Location readLocationFromMap(Map<?, ?> map, World world) {
