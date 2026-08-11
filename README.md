@@ -35,6 +35,17 @@ Produces `target/survivalgames-1.0.0.jar`.
 - `/sg setborder` — admin: set the border center to your current location
 - `/sg reload` — admin: reload `config.yml` (only while `WAITING`)
 
+Both `/sg setspawn` and `/sg setborder` require you to be standing in `arena.world`; they
+refuse to run from any other world, since arena coordinates are stored as bare x/y/z and are
+always resolved against the arena world.
+
+> **Note:** `/sg setspawn` and `/sg setborder` write the value back to `config.yml`, and
+> Bukkit's config writer rebuilds the file from its in-memory tree — **all comments in
+> `config.yml` are lost** the first time either command is used. This is a Bukkit YAML
+> limitation with no workaround in the Paper API alone. If you want to keep the documented
+> default config's comments, edit `arena.spawn-points` / `arena.border-center` by hand and run
+> `/sg reload` instead.
+
 ## Permissions
 
 - `survivalgames.admin` (default: `op`) — start/stop/setspawn/setborder/reload
@@ -42,5 +53,5 @@ Produces `target/survivalgames-1.0.0.jar`.
 ## Stats storage
 
 Per-player kills/wins/games-played persist in `plugins/SurvivalGames/playerstats.yml`,
-keyed by player UUID. Saved on every stat change plus every `autosave-minutes` and on
-plugin disable.
+keyed by player UUID. Stat changes are applied in memory and the file is written every
+`autosave-minutes`, once at the end of each match, and on plugin disable.

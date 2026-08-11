@@ -123,6 +123,7 @@ public class SgCommand implements CommandExecutor, TabCompleter {
         if (!gameManager.isArenaValid()) { Messages.send(sender, "Arena not configured; set 'arena.world' first."); return; }
 
         Arena arena = gameManager.getArena();
+        if (!inArenaWorld(player, arena)) return;
         arena.addSpawnPoint(player.getLocation());
 
         List<Map<String, Object>> spawnList = new ArrayList<>();
@@ -134,8 +135,25 @@ public class SgCommand implements CommandExecutor, TabCompleter {
             spawnList.add(map);
         }
         plugin.getConfig().set("arena.spawn-points", spawnList);
+        // NOTE: saveConfig() rewrites config.yml from the in-memory tree, which strips every
+        // comment from the file. That is a Bukkit YAML limitation with no in-place-edit
+        // alternative in the Paper API, and adding a comment-preserving YAML library is out
+        // of scope for this plugin's no-extra-dependencies constraint. Admins who want to
+        // keep the documented default config's comments should edit config.yml by hand and
+        // run /sg reload instead of using /sg setspawn and /sg setborder (documented in README).
         plugin.saveConfig();
         Messages.send(sender, "Added spawn point #" + arena.getSpawnPoints().size());
+    }
+
+    // Locations are stored as bare x/y/z under `arena`, implicitly in `arena.world`. Capturing
+    // a location from another world would silently write coordinates that later get resolved
+    // against the arena world — cross-world teleports at match start, and a WorldBorder centre
+    // set from raw x/z belonging to a completely different map. Refuse rather than corrupt.
+    private boolean inArenaWorld(Player player, Arena arena) {
+        if (player.getWorld().equals(arena.getWorld())) return true;
+        Messages.send(player, "You must be in the arena world ('" + arena.getWorld().getName()
+                + "') to run this command. You are currently in '" + player.getWorld().getName() + "'.");
+        return false;
     }
 
     private void handleSetBorder(CommandSender sender) {
@@ -144,11 +162,13 @@ public class SgCommand implements CommandExecutor, TabCompleter {
         if (!gameManager.isArenaValid()) { Messages.send(sender, "Arena not configured; set 'arena.world' first."); return; }
 
         Arena arena = gameManager.getArena();
+        if (!inArenaWorld(player, arena)) return;
         Location loc = player.getLocation();
         arena.setBorderCenter(loc);
         plugin.getConfig().set("arena.border-center.x", loc.getX());
         plugin.getConfig().set("arena.border-center.y", loc.getY());
         plugin.getConfig().set("arena.border-center.z", loc.getZ());
+        // See handleSetSpawn: saveConfig() strips all comments from config.yml.
         plugin.saveConfig();
         Messages.send(sender, "Border center updated to your location.");
     }
