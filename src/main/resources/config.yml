@@ -9,6 +9,10 @@ border-shrink-start-seconds: 300
 border-shrink-duration-seconds: 300
 border-warning-seconds: [60, 30, 10]
 deathmatch-player-threshold: 2
+# Hard cap on how long DEATHMATCH may last. If it elapses with several players still alive,
+# the match is force-ended and the survivor with the most kills this match wins (first alive
+# player if tied). Prevents two survivors who refuse to fight from stalling the game forever.
+deathmatch-timeout-seconds: 120
 ending-display-seconds: 10
 reset-delay-seconds: 10
 autosave-minutes: 5
@@ -81,7 +85,10 @@ kits:
       - {material: IRON_SWORD, amount: 1}
       - {material: LEATHER_BOOTS, amount: 1, enchant: {feather_falling: 4}}
     effects:
-      - {type: invisibility, duration-seconds: 30, amplifier: 0}
+      # Must meaningfully outlast grace-seconds (effects are applied at the GRACE transition).
+      # At 30s it expired the exact instant PvP opened, leaving the assassin visible and
+      # under-armoured with the ability already spent.
+      - {type: invisibility, duration-seconds: 60, amplifier: 0}
   support:
     display-name: "Support"
     items:

@@ -8,6 +8,8 @@ import net.lasse.survivalgames.util.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -52,12 +54,14 @@ public class GameManager {
     private int countdownSeconds, graceSeconds;
     private int borderShrinkStartSeconds, borderShrinkDurationSeconds;
     private int deathmatchPlayerThreshold;
+    private int deathmatchTimeoutSeconds;
     private int endingDisplaySeconds, resetDelaySeconds;
     private List<Integer> borderWarningSeconds = new ArrayList<>();
 
     private int secondsRemaining;
     private int activeElapsedSeconds;
     private int shrinkElapsedSeconds;
+    private int deathmatchElapsedSeconds;
 
     private BukkitTask tickTask;
 
@@ -79,6 +83,9 @@ public class GameManager {
         this.borderShrinkStartSeconds = config.getInt("border-shrink-start-seconds", 300);
         this.borderShrinkDurationSeconds = config.getInt("border-shrink-duration-seconds", 300);
         this.deathmatchPlayerThreshold = config.getInt("deathmatch-player-threshold", 2);
+        // Hard cap on deathmatch length. Without it two survivors who both refuse to engage
+        // would keep the state machine in DEATHMATCH forever, since nothing else advances it.
+        this.deathmatchTimeoutSeconds = config.getInt("deathmatch-timeout-seconds", 120);
         this.endingDisplaySeconds = config.getInt("ending-display-seconds", 10);
         this.resetDelaySeconds = config.getInt("reset-delay-seconds", 10);
         this.borderWarningSeconds = config.getIntegerList("border-warning-seconds");
@@ -160,8 +167,38 @@ public class GameManager {
         return phase == GamePhase.GRACE || isCombatPhase();
     }
 
+    /**
+     * True only when the arena is configured and the player is standing in the arena's world.
+     * Every rule this plugin enforces on players (block protection, damage cancelling) is
+     * gated on this so the plugin is completely inert for players in other worlds — a server
+     * running Survival Games alongside a survival/creative world must not have its blocks
+     * frozen or its players made invulnerable by this plugin.
+     */
+    public boolean isInArena(Player player) {
+        if (arena == null || player == null) return false;
+        return player.getWorld().equals(arena.getWorld());
+    }
+
+    /** True for anyone this plugin is currently tracking: lobby, alive, or eliminated-spectating. */
+    public boolean isInvolved(UUID uuid) {
+        return waitingPlayers.contains(uuid) || isParticipant(uuid);
+    }
+
+    /**
+     * Seconds left in the current phase. COUNTDOWN/GRACE/ENDING/RESETTING run off the plain
+     * `secondsRemaining` counter; the three combat phases have no such counter, so their
+     * remaining time is derived from the elapsed-second counters instead: ACTIVE counts down
+     * to the border starting to shrink, BORDER_SHRINK counts down to the shrink finishing,
+     * and DEATHMATCH counts down to the forced-ending timeout. WAITING has no deadline at all.
+     */
     public int getSecondsRemainingInPhase() {
-        return secondsRemaining;
+        return switch (phase) {
+            case WAITING -> 0;
+            case ACTIVE -> Math.max(0, borderShrinkStartSeconds - activeElapsedSeconds);
+            case BORDER_SHRINK -> Math.max(0, borderShrinkDurationSeconds - shrinkElapsedSeconds);
+            case DEATHMATCH -> Math.max(0, deathmatchTimeoutSeconds - deathmatchElapsedSeconds);
+            default -> secondsRemaining;
+        };
     }
 
     // ---- admin controls ----
@@ -219,6 +256,16 @@ public class GameManager {
     // ---- tick dispatch ----
 
     private void tick() {
+        // Defensive per-second net. The win condition is normally evaluated the instant a
+        // death or disconnect happens, but any path that drops the alive count without going
+        // through those handlers (or any combat phase entered with too few players already)
+        // would otherwise stall the state machine forever. Re-checking here lets such a state
+        // self-correct within one tick. If it did transition, skip this tick's phase handler
+        // so the freshly-entered phase doesn't immediately lose a second off its timer.
+        GamePhase phaseBefore = phase;
+        checkWinCondition();
+        if (phase != phaseBefore) return;
+
         switch (phase) {
             case WAITING -> tickWaiting();
             case COUNTDOWN -> tickCountdown();
@@ -260,6 +307,13 @@ public class GameManager {
 
     private void tickActive() {
         activeElapsedSeconds++;
+        // The player-count trigger for deathmatch applies during ACTIVE too, not just during
+        // BORDER_SHRINK: a fast bloodbath should go straight to deathmatch rather than making
+        // the last two survivors sit out the rest of ACTIVE plus a full border shrink first.
+        if (aliveParticipants.size() <= deathmatchPlayerThreshold) {
+            enterDeathmatch();
+            return;
+        }
         if (activeElapsedSeconds >= borderShrinkStartSeconds) {
             enterBorderShrink();
         }
@@ -280,8 +334,15 @@ public class GameManager {
     }
 
     private void tickDeathmatch() {
-        // No timer here: deathmatch just runs until checkWinCondition() (invoked from
-        // handleDeath/handleDisconnect) drops the alive count to 1.
+        // Deathmatch normally ends via checkWinCondition() once the alive count drops to 1,
+        // but two survivors who never engage each other would keep the match here forever.
+        // `deathmatch-timeout-seconds` is the hard stop: when it elapses the match is ended
+        // and a winner is declared from whoever is still alive (see pickWinner()).
+        deathmatchElapsedSeconds++;
+        if (deathmatchElapsedSeconds >= deathmatchTimeoutSeconds) {
+            broadcast("Deathmatch time limit reached!");
+            enterEnding();
+        }
     }
 
     private void tickEnding() {
@@ -320,6 +381,7 @@ public class GameManager {
         killsThisMatch.clear();
         activeElapsedSeconds = 0;
         shrinkElapsedSeconds = 0;
+        deathmatchElapsedSeconds = 0;
 
         borderController.resetToStart();
 
@@ -332,6 +394,7 @@ public class GameManager {
             Location spawn = spawns.get(i % spawns.size());
             player.teleport(spawn);
             player.setGameMode(GameMode.SURVIVAL);
+            resetPlayerState(player);
             Kit kit = kitManager.getSelectedKit(uuid);
             kit.apply(player);
             i++;
@@ -339,6 +402,26 @@ public class GameManager {
 
         chestRefillService.refillChestsInRegion(arena.getWorld(), arena.getBorderCenter(), arena.getBorderSizeStart() / 2.0);
         broadcast("Grace period! PvP is disabled for " + graceSeconds + " seconds.");
+    }
+
+    /**
+     * Wipes everything about a player that could carry over from a previous match. Kit.apply()
+     * only replaces inventory and armor, so without this a player who survived to the end of
+     * the last match would start the next one on whatever health, hunger, XP, burning state
+     * and potion effects (including another kit's buffs) they finished with. Called just
+     * before the kit is applied so kit-granted effects survive the clear.
+     */
+    private void resetPlayerState(Player player) {
+        AttributeInstance maxHealth = player.getAttribute(Attribute.MAX_HEALTH);
+        player.setHealth(maxHealth != null ? maxHealth.getValue() : 20.0);
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        player.setExhaustion(0f);
+        player.setExp(0f);
+        player.setLevel(0);
+        player.setFireTicks(0);
+        player.setFallDistance(0f);
+        player.clearActivePotionEffects();
     }
 
     private void enterActive() {
@@ -357,6 +440,7 @@ public class GameManager {
     // nobody spawns already touching an opponent (or already outside the shrunk border).
     private void enterDeathmatch() {
         phase = GamePhase.DEATHMATCH;
+        deathmatchElapsedSeconds = 0;
         Location center = arena.getBorderCenter();
         double ringRadius = Math.max(3.0, arena.getBorderSizeMin() / 4.0);
         int count = Math.max(1, aliveParticipants.size());
@@ -378,7 +462,7 @@ public class GameManager {
         phase = GamePhase.ENDING;
         secondsRemaining = endingDisplaySeconds;
 
-        UUID winner = aliveParticipants.isEmpty() ? null : aliveParticipants.iterator().next();
+        UUID winner = pickWinner();
         if (winner != null) {
             statsManager.recordWin(winner);
             Player winnerPlayer = Bukkit.getPlayer(winner);
@@ -392,6 +476,29 @@ public class GameManager {
         for (UUID uuid : allParticipants) {
             statsManager.recordGamePlayed(uuid);
         }
+        // recordKill/recordWin/recordGamePlayed only mutate memory; this is the one flush per
+        // match, instead of a full-file rewrite per participant (see StatsManager.save()).
+        statsManager.save();
+    }
+
+    /**
+     * Picks the match winner from whoever is still alive. Normally exactly one player remains
+     * and this is trivial. When the deathmatch timeout forces an ending with several players
+     * still alive, the tiebreak is most kills this match; if that is still tied (or nobody has
+     * a kill) the first alive UUID in iteration order wins — an arbitrary but deterministic
+     * choice, preferred over declaring no winner so the match always produces a result.
+     */
+    private UUID pickWinner() {
+        UUID best = null;
+        int bestKills = -1;
+        for (UUID uuid : aliveParticipants) {
+            int kills = killsThisMatch.getOrDefault(uuid, 0);
+            if (kills > bestKills) {
+                bestKills = kills;
+                best = uuid;
+            }
+        }
+        return best;
     }
 
     private void enterResetting() {
