@@ -36,10 +36,22 @@ can be reached without editing config down to 1.
       messages fire at the configured `border-warning-seconds` marks.
 - [ ] Reducing alive players to `deathmatch-player-threshold` (or letting the border finish
       shrinking) triggers `DEATHMATCH` — survivors teleport to a ring around the border center.
+- [ ] Reducing alive players to `deathmatch-player-threshold` *during `ACTIVE`* (before the
+      border ever starts shrinking) also triggers `DEATHMATCH` immediately, without waiting
+      out the rest of `ACTIVE` or a full border shrink.
+- [ ] With two survivors who deliberately never engage, `DEATHMATCH` force-ends after
+      `deathmatch-timeout-seconds` and declares the survivor with the most kills the winner
+      (either survivor if both have zero) — the match never stalls.
 - [ ] Killing all but one player ends the match: winner announced, `ENDING` phase holds for
       `ending-display-seconds`, then `RESETTING` returns everyone to the lobby location and
       the world border resets to `border-size-start`.
 - [ ] After `reset-delay-seconds`, phase returns to `WAITING` and a new match can be started.
+- [ ] Dying mid-match puts the victim in spectator mode at the arena's spectate point (above
+      the border center), not at the world spawn or the lobby; they can fly around and watch.
+- [ ] A player who *never* joined the match respawns at the lobby location instead.
+- [ ] Play a second match back-to-back with a player who survived the first one: they start
+      the new match at full health, full hunger, zero XP, not on fire, and with no leftover
+      potion effects from the previous match or from their previous kit.
 
 ## 4. Loot chests
 
@@ -79,3 +91,64 @@ can be reached without editing config down to 1.
 - [ ] Changing `min-players`, `max-players`, any timing field, a kit's items, or the loot
       table in `config.yml`, then running `/sg reload`, changes behavior on the next match
       with no code changes or restart required.
+
+## 9. Admin commands and permissions
+
+- [ ] As an op, `/sg start` with players in the lobby but `min-players` not yet reached
+      force-starts the countdown; with an empty lobby or an invalid arena it refuses with a
+      message instead of starting a broken match.
+- [ ] As an op, `/sg stop` mid-match immediately jumps to `RESETTING`: everyone is returned to
+      the lobby in adventure mode, the border resets, and the phase reaches `WAITING`.
+- [ ] As a **non-op** player, each of `/sg start`, `/sg stop`, `/sg setspawn`, `/sg setborder`
+      and `/sg reload` replies "No permission." and has no effect.
+- [ ] As a non-op player, `/sg join`, `/sg leave`, `/sg kit` and `/sg leaderboard` still work.
+- [ ] Standing in a world that is **not** `arena.world`, `/sg setspawn` and `/sg setborder`
+      both refuse with a message naming both worlds, and do not modify `config.yml`.
+- [ ] Standing in `arena.world`, both commands succeed and the new values survive `/sg reload`.
+      (Expected side effect: `config.yml`'s comments are stripped by Bukkit's config writer —
+      see README. Take a backup of the commented file first if you want to keep it.)
+
+## 10. Disconnect and reconnect
+
+- [ ] Disconnecting mid-match drops the player from the alive count (scoreboard "Alive"
+      decrements for everyone else) with no kill credited to anybody.
+- [ ] If that disconnect leaves one player alive, the match ends normally with that player as
+      the winner.
+- [ ] Reconnecting after a mid-match disconnect puts the player straight into spectator mode at
+      the arena spectate point — **not** standing in the arena in survival with their kit.
+- [ ] Confirm the reconnected player cannot be killed for free gear: they hold no dropped
+      loot, other players cannot damage them, and no kill is credited for attacking them.
+- [ ] Reconnecting does not eliminate them a second time (the alive count does not change
+      again) and does not double-count anything on the leaderboard.
+- [ ] A player who never joined the match, logging in inside the arena world while a match is
+      running, is moved to the lobby location.
+- [ ] A player logging in to any *other* world on the server is not moved, not put into
+      spectator, and is otherwise untouched by the plugin.
+
+## 11. Block protection and world scoping
+
+- [ ] With no match running, an ordinary (non-op) player can freely break and place blocks in
+      the arena world — the documented map-building workflow is not blocked.
+- [ ] During a match, an alive participant inside the arena can break and place blocks.
+- [ ] During a match, an eliminated/spectating participant cannot break or place blocks.
+- [ ] During a match, a player in any *other* world can break and place blocks completely
+      normally — the plugin does not freeze blocks server-wide.
+- [ ] An op (`survivalgames.admin`) can always break and place blocks, including inside the
+      arena during a live match.
+- [ ] A player in another world takes normal damage (fall, mobs, PvP) at every phase of an
+      arena match — the plugin never makes off-arena players invulnerable.
+
+## 12. Scoreboard
+
+- [ ] The sidebar appears only for players who are in the lobby, alive, or eliminated-
+      spectating. A player who never ran `/sg join` never gets an SG sidebar.
+- [ ] The "Time" line shows a sensible, counting-down, non-zero value in **every** phase,
+      including the three combat phases: `ACTIVE` shows "Border in" counting down to the
+      shrink, `BORDER_SHRINK` shows "Shrink ends", `DEATHMATCH` shows "Sudden death" counting
+      down to `deathmatch-timeout-seconds`. No phase is stuck showing `0s`.
+- [ ] "Phase", "Alive" and "Your kills" all update within a second of the underlying change,
+      with no duplicate or leftover lines accumulating on the sidebar.
+- [ ] After `RESETTING` completes, ex-participants get their previous (server/main) scoreboard
+      back rather than keeping a stale SG sidebar.
+- [ ] If another plugin sets a scoreboard or nametag colours, a non-participant's is never
+      overwritten, and a participant's is not re-clobbered once per second.
