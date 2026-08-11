@@ -1,0 +1,120 @@
+# ================= Player limits =================
+min-players: 4
+max-players: 24
+
+# ================= Timing (all in seconds) =================
+countdown-seconds: 30
+grace-seconds: 30
+border-shrink-start-seconds: 300
+border-shrink-duration-seconds: 300
+border-warning-seconds: [60, 30, 10]
+deathmatch-player-threshold: 2
+ending-display-seconds: 10
+reset-delay-seconds: 10
+autosave-minutes: 5
+
+# ================= Arena =================
+# Fixed arena, no map voting. Spawn points should cover max-players; the plugin
+# cycles through the list if there are more players than spawn points.
+arena:
+  world: "world"
+  border-center:
+    x: 0.0
+    y: 100.0
+    z: 0.0
+  lobby-location:
+    x: 0.0
+    y: 100.0
+    z: 0.0
+  border-size-start: 300.0
+  border-size-min: 20.0
+  spawn-points:
+    - {x: 100.0, y: 70.0, z: 0.0}
+    - {x: 86.6, y: 70.0, z: 50.0}
+    - {x: 50.0, y: 70.0, z: 86.6}
+    - {x: 0.0, y: 70.0, z: 100.0}
+    - {x: -50.0, y: 70.0, z: 86.6}
+    - {x: -86.6, y: 70.0, z: 50.0}
+    - {x: -100.0, y: 70.0, z: 0.0}
+    - {x: -86.6, y: 70.0, z: -50.0}
+    - {x: -50.0, y: 70.0, z: -86.6}
+    - {x: 0.0, y: 70.0, z: -100.0}
+    - {x: 50.0, y: 70.0, z: -86.6}
+    - {x: 86.6, y: 70.0, z: -50.0}
+
+# ================= Kits =================
+# Selected via /sg kit <id> before a match starts. Players who don't pick get default-kit.
+default-kit: fighter
+kits:
+  fighter:
+    display-name: "Fighter"
+    items:
+      - {material: IRON_SWORD, amount: 1}
+      - {material: LEATHER_CHESTPLATE, amount: 1}
+      - {material: LEATHER_LEGGINGS, amount: 1}
+      - {material: GOLDEN_APPLE, amount: 2}
+    effects: []
+  archer:
+    display-name: "Archer"
+    items:
+      - {material: BOW, amount: 1}
+      - {material: ARROW, amount: 16}
+      - {material: LEATHER_HELMET, amount: 1}
+      - {material: LEATHER_CHESTPLATE, amount: 1}
+      - {material: LEATHER_LEGGINGS, amount: 1}
+      - {material: LEATHER_BOOTS, amount: 1}
+      - {material: IRON_SWORD, amount: 1}
+    effects: []
+  tank:
+    display-name: "Tank"
+    items:
+      - {material: CHAINMAIL_HELMET, amount: 1}
+      - {material: CHAINMAIL_CHESTPLATE, amount: 1}
+      - {material: CHAINMAIL_LEGGINGS, amount: 1}
+      - {material: CHAINMAIL_BOOTS, amount: 1}
+      - {material: STONE_SWORD, amount: 1}
+      - {material: GOLDEN_APPLE, amount: 1}
+    effects: []
+  assassin:
+    display-name: "Assassin"
+    items:
+      - {material: IRON_SWORD, amount: 1}
+      - {material: LEATHER_BOOTS, amount: 1, enchant: {feather_falling: 4}}
+    effects:
+      - {type: invisibility, duration-seconds: 30, amplifier: 0}
+  support:
+    display-name: "Support"
+    items:
+      - {material: LEATHER_HELMET, amount: 1}
+      - {material: LEATHER_CHESTPLATE, amount: 1}
+      - {material: LEATHER_LEGGINGS, amount: 1}
+      - {material: LEATHER_BOOTS, amount: 1}
+      - {material: WOODEN_SWORD, amount: 1}
+      - {material: SPLASH_POTION, amount: 2, potion-effect: healing}
+      - {material: COOKED_BEEF, amount: 8}
+    effects: []
+
+# ================= Loot =================
+# Chests already placed in the arena map are auto-detected and refilled at match start.
+loot:
+  common-chance: 0.70
+  rolls-per-chest:
+    min: 3
+    max: 6
+  common-items:
+    - {material: BREAD, amount: {min: 1, max: 3}}
+    - {material: COOKED_BEEF, amount: {min: 1, max: 2}}
+    - {material: ARROW, amount: {min: 2, max: 6}}
+    - {material: LEATHER_CHESTPLATE, amount: {min: 1, max: 1}}
+    - {material: LEATHER_LEGGINGS, amount: {min: 1, max: 1}}
+    - {material: STONE_SWORD, amount: {min: 1, max: 1}}
+    - {material: WOODEN_AXE, amount: {min: 1, max: 1}}
+    - {material: OAK_LOG, amount: {min: 2, max: 8}}
+  rare-items:
+    - {material: DIAMOND_SWORD, amount: {min: 1, max: 1}}
+    - {material: IRON_CHESTPLATE, amount: {min: 1, max: 1}}
+    - {material: IRON_LEGGINGS, amount: {min: 1, max: 1}}
+    - {material: GOLDEN_APPLE, amount: {min: 1, max: 1}}
+    - {material: BOW, amount: {min: 1, max: 1}}
+    - {material: SPLASH_POTION, amount: {min: 1, max: 1}, potion-effect: healing}
+    - {material: ENDER_PEARL, amount: {min: 1, max: 2}}
