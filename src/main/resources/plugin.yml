@@ -1,0 +1,16 @@
+name: SurvivalGames
+version: '1.0.0'
+main: net.lasse.survivalgames.SurvivalGamesPlugin
+api-version: '1.21'
+author: Lasse
+description: A GommeHD-style Survival Games minigame with kits, shrinking border, loot chests, and persistent stats.
+
+commands:
+  sg:
+    description: Survival Games commands
+    usage: /<command> <join|leave|kit|leaderboard|start|stop|setspawn|setborder|reload>
+
+permissions:
+  survivalgames.admin:
+    description: Allows use of Survival Games admin commands (start, stop, setspawn, setborder, reload)
+    default: op
