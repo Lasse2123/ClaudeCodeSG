@@ -47,6 +47,14 @@ public class ChestRefillService {
     // since walking every block in a 300x300 cuboid across full world height would be far
     // more expensive than the handful of chunk lookups this needs. Chests are expected to
     // already be placed by the map builder; this never creates or destroys chest blocks.
+    //
+    // Chunks that are not currently loaded are skipped rather than force-loaded. A default
+    // 300-wide arena is a 19x19 = 361-chunk region, and this runs at the GRACE transition —
+    // the exact moment players have just teleported in and the chunk cache is coldest, so
+    // generating/loading all of them synchronously would stall the main thread hard. The
+    // trade-off: a chest in a chunk nobody has loaded yet may not be refilled until a player
+    // walks over and loads it naturally. Acceptable here, since a chest nobody can reach is a
+    // chest nobody is looting, and the arena spawn ring keeps the playable core loaded.
     private List<BlockState> findChestsInRegion(World world, Location center, double radius) {
         List<BlockState> chests = new ArrayList<>();
         int minChunkX = (int) Math.floor(center.getX() - radius) >> 4;
@@ -59,6 +67,7 @@ public class ChestRefillService {
 
         for (int cx = minChunkX; cx <= maxChunkX; cx++) {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
+                if (!world.isChunkLoaded(cx, cz)) continue;
                 Chunk chunk = world.getChunkAt(cx, cz);
                 for (BlockState state : chunk.getTileEntities()) {
                     if (state instanceof Chest) {
