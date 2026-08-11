@@ -29,7 +29,17 @@ public class BlockProtectionListener implements Listener {
         }
     }
 
+    /**
+     * Block protection is deliberately narrow: it only ever applies to a non-admin standing
+     * inside the arena world while a match is actually in progress. Outside the arena world,
+     * outside a match, or for anyone with `survivalgames.admin`, building is untouched — the
+     * documented setup workflow (build the map, walk it running /sg setspawn) needs that, and
+     * a Survival Games plugin has no business freezing blocks in a server's other worlds.
+     */
     private boolean isAllowed(Player player) {
-        return gameManager.isMatchInProgress() && gameManager.isAlive(player.getUniqueId());
+        if (player.hasPermission("survivalgames.admin")) return true;
+        if (!gameManager.isInArena(player)) return true;
+        if (!gameManager.isMatchInProgress()) return true;
+        return gameManager.isAlive(player.getUniqueId());
     }
 }

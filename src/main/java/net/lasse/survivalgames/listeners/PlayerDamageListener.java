@@ -21,6 +21,12 @@ public class PlayerDamageListener implements Listener {
     public void onEntityDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
 
+        // Everything below is arena-scoped. A player standing in any other world is none of
+        // this plugin's business, so bail out before cancelling anything — otherwise every
+        // non-participant on the server (which is everyone, between matches) would be
+        // permanently invulnerable everywhere.
+        if (!gameManager.isInArena(victim)) return;
+
         if (!gameManager.isParticipant(victim.getUniqueId())) {
             event.setCancelled(true);
             return;
